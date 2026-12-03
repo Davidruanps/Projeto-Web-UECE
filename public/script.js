@@ -343,8 +343,181 @@ formAlunos.addEventListener("submit", async (event) => {
 
     });
 
+    //turmas
+
+let inputIdTurma = document.getElementById("turma-id");
+let inputCodigoTurma = document.getElementById("turma-codigo");
+let inputNomeTurma = document.getElementById("turma-nome");
+let inputPeriodoTurma = document.getElementById("turma-periodo");
+let selectTurmaProfessor = document.getElementById("select-turma-professor");
+let inputSalaTurma = document.getElementById("turma-sala");
+
+
+
+async function CarregarProfessoresParaTurmas() {
+    if (!selectTurmaProfessor) {
+        console.error("select-turma-professor não encontrado no HTML");
+        return;
+    }
+
+    const resposta = await fetch('/professores');
+    if (!resposta.ok) {
+        console.error('Erro ao buscar professores para turmas:', resposta.status);
+        return;
+    }
+
+    const professores = await resposta.json();
+    selectTurmaProfessor.innerHTML = '<option value="">-- Sem professor definido --</option>';
+
+    professores.forEach(professor => {
+        const option = document.createElement('option');
+        option.value = professor.id;
+        option.textContent = professor.especialidade
+            ? `${professor.nome} (${professor.especialidade})`
+            : professor.nome;
+        selectTurmaProfessor.appendChild(option);
+    });
+}
+
+async function CarregarTurmas() {
+    if (!tabelaTurmas) {
+        console.error("tbody-turmas não encontrado no HTML");
+        return;
+    }
+
+    const resposta = await fetch('/turmas');
+    if (!resposta.ok) {
+        console.error('Erro ao buscar turmas:', resposta.status);
+        return;
+    }
+
+    const turmas = await resposta.json();
+    tabelaTurmas.innerHTML = '';
+
+    turmas.forEach(turma => {
+        const professorLabel = turma.professor_nome
+            || (turma.professor_id ? `Professor #${turma.professor_id}` : '-');
+
+        tabelaTurmas.innerHTML += `
+            <tr>
+                <td>${turma.id}</td>
+                <td>${turma.codigo}</td>
+                <td>${turma.nome}</td>
+                <td>${turma.periodo}</td>
+                <td>${professorLabel}</td>
+                <td>${turma.sala || '-'}</td>
+                <td>
+                    <button type="button" class="btn btn-primary" onclick="editarTurma(${turma.id})">Editar</button>
+                    <button type="button" class="btn btn-danger" onclick="excluirTurma(${turma.id})">Excluir</button>
+                </td>
+            </tr>
+        `;
+    });
+}
+
+if (formTurmas) {
+    formTurmas.addEventListener("submit", async function (event) {
+        event.preventDefault();
+
+        const id = inputIdTurma.value;
+        const codigo = inputCodigoTurma.value.trim();
+        const nome = inputNomeTurma.value.trim();
+        const periodo = inputPeriodoTurma.value.trim();
+        const professor_id = selectTurmaProfessor.value === '' ? null : Number(selectTurmaProfessor.value);
+        const sala = inputSalaTurma.value.trim() || null;
+
+        const payload = {
+            codigo,
+            nome,
+            periodo,
+            professor_id,
+            sala
+        };
+
+        if (id === '') {
+            const resposta = await fetch('/turmas', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify(payload)
+            });
+
+            if (!resposta.ok) {
+                const mensagemErro = await resposta.text();
+                console.error('Erro ao cadastrar turma:', resposta.status, mensagemErro);
+                return;
+            }
+        } else {
+            const resposta = await fetch(`/turmas/${id}`, {
+                method: 'PUT',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify(payload)
+            });
+
+            if (!resposta.ok) {
+                const mensagemErro = await resposta.text();
+                console.error('Erro ao atualizar turma:', resposta.status, mensagemErro);
+                return;
+            }
+        }
+
+        formTurmas.reset();
+        inputIdTurma.value = '';
+        await CarregarTurmas();
+    });
+}
+
+async function editarTurma(id) {
+    const resposta = await fetch('/turmas');
+    if (!resposta.ok) {
+        console.error('Erro ao buscar turmas para edição:', resposta.status);
+        return;
+    }
+
+    const turmas = await resposta.json();
+    const turma = turmas.find(t => t.id === id);
+
+    if (!turma) {
+        console.error('Turma não encontrada:', id);
+        return;
+    }
+
+    await CarregarProfessoresParaTurmas();
+
+    inputIdTurma.value = turma.id;
+    inputCodigoTurma.value = turma.codigo || '';
+    inputNomeTurma.value = turma.nome || '';
+    inputPeriodoTurma.value = turma.periodo || '';
+    selectTurmaProfessor.value = turma.professor_id ?? '';
+    inputSalaTurma.value = turma.sala || '';
+    inputCodigoTurma.focus();
+}
+
+async function excluirTurma(id) {
+    const resposta = await fetch(`/turmas/${id}`, {
+        method: 'DELETE'
+    });
+
+    if (!resposta.ok) {
+        const mensagemErro = await resposta.text();
+        console.error('Erro ao excluir turma:', resposta.status, mensagemErro);
+        return;
+    }
+
+    if (inputIdTurma.value === String(id)) {
+        formTurmas.reset();
+        inputIdTurma.value = '';
+    }
+
+    await CarregarTurmas();
+}
+
     //Matriculas
-  let inputIdMatricula = document.getElementById("matricula-id");
+
+let inputIdMatricula = document.getElementById("matricula-id");
 let inputAlunoMatricula = document.getElementById("select-matricula-aluno");
 let inputTurmaMatricula = document.getElementById("select-matricula-turma");
 let inputNotaFinalMatricula = document.getElementById("matricula-nota-final");
@@ -392,87 +565,155 @@ async function CarregarMatriculas() {
     });
 }
 
-    // Puxar as informações de alunos e professores para os selects de matrícula
-    async function CarregarAlunosParaMatriculas() {
-        const resposta = await fetch('/alunos');
-        if (!resposta.ok) {
-            console.error('Erro ao buscar alunos para matrículas:', resposta.status);
-            return;
-        }   
-        const alunos = await resposta.json();
-        const selectAluno = document.getElementById("select-matricula-aluno");
-        selectAluno.innerHTML = '<option value="">Selecione um aluno</option>';
-        alunos.forEach(aluno => {
-            const option = document.createElement('option');
-            option.value = aluno.id;
-            option.textContent = aluno.nome;
-            selectAluno.appendChild(option);
+async function CarregarAlunosParaMatriculas() {
+    const resposta = await fetch('/alunos');
+    if (!resposta.ok) {
+        console.error('Erro ao buscar alunos para matrículas:', resposta.status);
+        return;
+    }
+
+    const alunos = await resposta.json();
+    inputAlunoMatricula.innerHTML = '<option value="">Selecione um aluno</option>';
+
+    alunos.forEach(aluno => {
+        const option = document.createElement('option');
+        option.value = aluno.id;
+        option.textContent = aluno.nome;
+        inputAlunoMatricula.appendChild(option);
+    });
+}
+
+async function CarregarTurmasParaMatriculas() {
+    const resposta = await fetch('/turmas');
+    if (!resposta.ok) {
+        console.error('Erro ao buscar turmas para matrículas:', resposta.status);
+        return;
+    }
+
+    const turmas = await resposta.json();
+    inputTurmaMatricula.innerHTML = '<option value="">Selecione uma turma</option>';
+
+    turmas.forEach(turma => {
+        const option = document.createElement('option');
+        option.value = turma.id;
+        option.textContent = `${turma.nome} - ${turma.periodo}`;
+        inputTurmaMatricula.appendChild(option);
+    });
+}
+
+formMatriculas.addEventListener("submit", async function (event) {
+    event.preventDefault();
+
+    const id = inputIdMatricula.value;
+    const aluno_id = Number(inputAlunoMatricula.value);
+    const turma_id = Number(inputTurmaMatricula.value);
+    const nota_final =
+        inputNotaFinalMatricula.value === '' ? null : Number(inputNotaFinalMatricula.value);
+    const frequencia_pct =
+        inputPctPresencaMatricula.value === '' ? null : Number(inputPctPresencaMatricula.value);
+    const status = inputStatusMatricula.value || 'CURSANDO';
+    const observacao = inputObservacaoMatricula.value.trim() || null;
+
+    const payload = {
+        aluno_id,
+        turma_id,
+        nota_final,
+        frequencia_pct,
+        status,
+        observacao
+    };
+
+    if (id === '') {
+        const resposta = await fetch('/matriculas', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(payload)
         });
-    }
 
-    async function cadastrarMatricula() {
-        const id = inputIdMatricula.value;
-        const alunoId = inputAlunoMatricula.value;
-        const turmaId = inputTurmaMatricula.value;
-        const notaFinal = inputNotaFinalMatricula.value;
-        const pctPresenca = inputPctPresencaMatricula.value;
-        const observacao = inputObservacaoMatricula.value;
-
-
-
-        if (!alunoId || !turmaId) {
-            alert('Selecione um aluno e uma turma para cadastrar a matrícula.');
-            return;
-        }
-
-        if(id == '') {
-            const resposta = await fetch('/matriculas', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({ alunoId, turmaId, notaFinal, pctPresenca, observacao })
-            });
-            if (!resposta.ok) {
-                console.error('Erro ao cadastrar matrícula:', resposta.status);
-                return;
-            }
-        }else{
-            const resposta = await fetch(`/matriculas/${id}`, {
-                method: 'PUT',
-                headers: {
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({ alunoId, turmaId, notaFinal, pctPresenca, observacao })
-            });
-            if (!resposta.ok) {
-                console.error('Erro ao atualizar matrícula:', resposta.status);
-                return;
-            }
-            alert('Matrícula atualizada com sucesso!');
-        }
-
-    }
-
-    //Puxar as informações de turmas para o select de matrícula
-
-    async function CarregarTurmasParaMatriculas() {
-        const resposta = await fetch('/turmas');
         if (!resposta.ok) {
-            console.error('Erro ao buscar turmas para matrículas:', resposta.status);
+            const mensagemErro = await resposta.text();
+            console.error('Erro ao cadastrar matrícula:', resposta.status, mensagemErro);
             return;
         }
-        const turmas = await resposta.json();
-        const selectTurma = document.getElementById("select-matricula-turma");
-        selectTurma.innerHTML = '<option value="">Selecione uma turma</option>';
-        turmas.forEach(turma => {
-            const option = document.createElement('option');
-            option.value = turma.id;
-            option.textContent = `${turma.nome} - ${turma.periodo}`;
-            selectTurma.appendChild(option);
+    } else {
+        const resposta = await fetch(`/matriculas/${id}`, {
+            method: 'PUT',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(payload)
         });
+
+        if (!resposta.ok) {
+            const mensagemErro = await resposta.text();
+            console.error('Erro ao atualizar matrícula:', resposta.status, mensagemErro);
+            return;
+        }
     }
 
+    formMatriculas.reset();
+    inputIdMatricula.value = '';
+    inputStatusMatricula.value = 'CURSANDO';
+    await CarregarMatriculas();
+});
+
+async function editarMatricula(id) {
+    const resposta = await fetch('/matriculas');
+    if (!resposta.ok) {
+        console.error('Erro ao buscar matrículas para edição:', resposta.status);
+        return;
+    }
+
+    const matriculas = await resposta.json();
+    const matricula = matriculas.find(m => m.id === id);
+
+    if (!matricula) {
+        console.error('Matrícula não encontrada:', id);
+        return;
+    }
+
+    await CarregarAlunosParaMatriculas();
+    await CarregarTurmasParaMatriculas();
+
+    inputIdMatricula.value = matricula.id;
+    inputAlunoMatricula.value = matricula.aluno_id;
+    inputTurmaMatricula.value = matricula.turma_id;
+    inputNotaFinalMatricula.value =
+        matricula.nota_final !== null && matricula.nota_final !== undefined
+            ? matricula.nota_final
+            : '';
+    inputPctPresencaMatricula.value =
+        matricula.frequencia_pct !== null && matricula.frequencia_pct !== undefined
+            ? matricula.frequencia_pct
+            : '';
+    inputStatusMatricula.value = matricula.status || 'CURSANDO';
+    inputObservacaoMatricula.value = matricula.observacao || '';
+    inputAlunoMatricula.focus();
+}
+
+async function excluirMatricula(id) {
+    const resposta = await fetch(`/matriculas/${id}`, {
+        method: 'DELETE'
+    });
+
+    if (!resposta.ok) {
+        const mensagemErro = await resposta.text();
+        console.error('Erro ao excluir matrícula:', resposta.status, mensagemErro);
+        return;
+    }
+
+    if (inputIdMatricula.value === String(id)) {
+        formMatriculas.reset();
+        inputIdMatricula.value = '';
+        inputStatusMatricula.value = 'CURSANDO';
+    }
+
+    await CarregarMatriculas();
+}
+
+CarregarTurmas();
 CarregarAlunos();
 CarregarProfessores();
 CarregarProfessoresParaTurmas();

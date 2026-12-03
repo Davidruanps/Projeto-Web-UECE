@@ -1,5 +1,30 @@
-const express = require('express');
+require('dotenv').config();
 const mysql = require('mysql2');
+
+const db = mysql.createPool({
+    host: process.env.DB_HOST,
+    port: Number(process.env.DB_PORT),
+    user: process.env.DB_USER,
+    password: process.env.DB_PASSWORD,
+    database: process.env.DB_NAME,
+    ssl: process.env.DB_SSL === 'true'
+    ? { rejectUnauthorized: false } : false,
+    waitForConnections: true,
+    connectionLimit: 5,
+    queueLimit: 0
+});
+
+db.getConnection((err, connection) => {
+    if (err) {
+        console.error('Erro ao conectar ao banco de dados:', err);
+        return;
+    }
+    console.log('Conectado ao banco de dados MySQL');
+});
+
+
+const express = require('express');
+
 
 const app = express();
 const port = 3000;
@@ -7,20 +32,7 @@ const port = 3000;
 app.use(express.json());
 app.use(express.static('public'));
 
-const db = mysql.createConnection({
-  host: 'localhost',
-  user: 'root',
-  password: 'root',
-  database: 'educacao_crud'
-});
 
-db.connect((err) => {
-  if (err) {
-    console.error('Erro ao conectar ao banco de dados:', err);
-    return;
-  }
-  console.log('Conexão bem-sucedida ao banco de dados MySQL!');
-});
 
 // ROTAS GET
 app.get('/alunos', (req, res) => {
